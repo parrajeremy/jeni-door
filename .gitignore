@@ -1,0 +1,11 @@
+# agent worktrees
+.claude/
+
+# wanderer outputs: reports and seen-state never belong in the repo
+.wanderer-state.json
+*.wanderer-state.json
+wanderer-out/
+Wanderer report *.md
+
+__pycache__/
+.pytest_cache/

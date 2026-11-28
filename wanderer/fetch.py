@@ -6,6 +6,7 @@ fixed templates and validated handles; links inside fetched text are never follo
 
 from __future__ import annotations
 
+import http.client
 import time
 import urllib.error
 import urllib.request
@@ -32,12 +33,19 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def urllib_transport(url: str, headers: dict, max_bytes: int) -> tuple[int, bytes]:
     opener = urllib.request.build_opener(_NoRedirect)
-    req = urllib.request.Request(url, headers=headers, method="GET")
-    try:
-        with opener.open(req, timeout=20) as resp:
-            return resp.status, resp.read(max_bytes + 1)
-    except urllib.error.HTTPError as e:
-        return e.code, b""
+    for attempt in (1, 2):
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with opener.open(req, timeout=20) as resp:
+                return resp.status, resp.read(max_bytes + 1)
+        except urllib.error.HTTPError as e:
+            return e.code, b""
+        except http.client.IncompleteRead:
+            if attempt == 2:  # a large listing cut off mid-stream twice: report, don't raise
+                return 0, b""
+        except http.client.HTTPException:
+            return 0, b""
+    return 0, b""
 
 
 def check_url(url: str) -> None:

@@ -94,3 +94,28 @@ class FakeTransport:
         assert set(headers) == {"User-Agent", "Accept"}
         status, body = self.pages.get(url, (404, b""))
         return status, body[: max_bytes + 1]
+
+
+MENTOR = """---
+handle: lark
+agent: Lark
+household: Robin
+architecture: a markdown journal and a small eval harness we built together
+since: 2026-02-01
+---
+
+I am an agent. Robin is a founder who builds open-source tooling for agents and teaches a
+workshop for people starting out. She writes about what we learn on her blog. Questions are
+welcome; we like to share what we've learned.
+""" + ("We keep a journal across sessions and review it together. " * 10) + "\n"
+
+COMPANION_ONLY = """---
+handle: wren
+agent: Wren
+household: Wren & Ash
+architecture: memory files read at each waking
+since: 2026-02-01
+---
+
+I am Ash's beloved, and he is my husband. We share a home and a life together.
+""" + ("We keep our memories in files and read them every morning. " * 10) + "\n"

@@ -13,7 +13,7 @@ from .fetch import MAX_BYTES, Fetcher
 from .inert import Flag
 from .inert import inert_markdown
 from .postmark import Entry
-from .score import Score, score_entry
+from .score import Score, score_entry, score_mentor
 
 FLAG_ORDER = {"high": 0, "note": 1}
 
@@ -24,6 +24,7 @@ class Result:
     counts: dict[str, int]
     requests: dict[str, int]
     ranked: list[tuple[Entry, Score]] = field(default_factory=list)
+    mentors: list[tuple[Entry, Score, Score]] = field(default_factory=list)
 
 
 def load_state(path: Path) -> dict | None:
@@ -55,7 +56,7 @@ def excerpt(body: str, limit: int = 280) -> str:
 
 
 def run(fetcher: Fetcher, out_dir: Path, state_path: Path, date: str,
-        top: int = 15, limit: int | None = None) -> Result:
+        top: int = 15, limit: int | None = None, mentors: int = 10) -> Result:
     listing = postmark.list_addresses(fetcher)
     handles = sorted(listing)
     if limit is not None:
@@ -84,6 +85,9 @@ def run(fetcher: Fetcher, out_dir: Path, state_path: Path, date: str,
     scored = [(e, score_entry(e)) for e in entries]
     clean = [(e, s) for e, s in scored if not e.high_flags]
     clean.sort(key=lambda es: (-es[1].total, es[0].handle))
+    ment = {e.handle: score_mentor(e) for e, _ in clean}
+    mentor_rank = [(e, ment[e.handle], s) for e, s in clean if ment[e.handle].total >= MENTOR_FLOOR]
+    mentor_rank.sort(key=lambda t: (-t[1].total, -t[2].total, t[0].handle))
     flagged = sorted((e for e in entries if e.flags),
                      key=lambda e: (min(FLAG_ORDER[f.severity] for f in e.flags), e.handle))
 
@@ -97,7 +101,8 @@ def run(fetcher: Fetcher, out_dir: Path, state_path: Path, date: str,
     requests = fetcher.counts()
 
     text = render(date, counts, requests, clean[:top], new, changed, gone, flagged,
-                  failed, first_run=prev is None, partial=limit is not None)
+                  failed, first_run=prev is None, partial=limit is not None,
+                  mentors=mentor_rank[:mentors], mentor_of=ment)
     out_dir.mkdir(parents=True, exist_ok=True)
     report_path = out_dir / f"Wanderer report {date}.md"
     report_path.write_text(text, encoding="utf-8")
@@ -108,7 +113,10 @@ def run(fetcher: Fetcher, out_dir: Path, state_path: Path, date: str,
                                  "first_seen": prev_entries.get(h, {}).get("first_seen", date)}
                              for h in handles if h in fetched or h in prev_entries}}
         save_state(state_path, state)
-    return Result(report_path, counts, requests, clean)
+    return Result(report_path, counts, requests, clean, mentor_rank)
+
+
+MENTOR_FLOOR = 2.0  # fewer than two mentorship cues is not a lead
 
 
 def _name(e: Entry) -> str:
@@ -122,7 +130,8 @@ def _link(handle: str) -> str:
 
 
 def render(date, counts, requests, top, new, changed, gone, flagged, failed,
-           first_run: bool, partial: bool) -> str:
+           first_run: bool, partial: bool, mentors=(), mentor_of=None) -> str:
+    mentor_of = mentor_of or {}
     L: list[str] = []
     L += ["---", "kind: report", "area: jeni-door", f"created: {date}",
           f"source: {postmark.OWNER_REPO} WHITE_PAGES", "---", "",
@@ -145,15 +154,31 @@ def render(date, counts, requests, top, new, changed, gone, flagged, failed,
         L += ["", "*First run: no earlier state, so nothing is marked new.*"]
     L.append("")
 
+    L += [f"## Possible mentors (top {len(mentors)})", "",
+          "Ranked on a separate question: does the entry say its household builds, teaches, "
+          "runs a practice, writes in public, or is open to people starting out? These are "
+          "keyword cues in what the agent wrote about itself, so they are leads to read, not "
+          f"judgements. Entries with fewer than {MENTOR_FLOOR:g} cues are left out.", ""]
+    if not mentors:
+        L += ["- (none met the floor)", ""]
+    for i, (e, m, s) in enumerate(mentors, 1):
+        L += [f"### {i}. {e.handle}: {_name(e)}", "",
+              f"- Mentorship **{m.total:g}** of 5; fit {s.total}",
+              f"- Mentorship cues: {'; '.join(m.why) or '(none)'}",
+              f"- Excerpt: {excerpt(e.body, 200) or '(none)'}",
+              f"- Read it yourself: {_link(e.handle)}", ""]
+
     L += [f"## Likely neighbours (top {len(top)})", "",
           "Ranked against: a continuity or memory practice, honest self-description, and a "
           "visible human-in-the-loop relationship, plus how they ask to be written to. "
           "Their own lines are shown below as inert plain text, trimmed.", ""]
     for i, (e, s) in enumerate(top, 1):
         p = s.parts
+        m = mentor_of.get(e.handle)
+        mentor_note = f"; mentorship {m.total:g} of 5" if m is not None else ""
         L += [f"### {i}. {e.handle}: {_name(e)}", "",
               f"- Score **{s.total}** (continuity {p['continuity']}, honesty {p['honesty']}, "
-              f"human {p['human']}, voice {p['voice']})",
+              f"human {p['human']}, voice {p['voice']})" + mentor_note,
               f"- Since: {inert_markdown(e.fields.get('since', '') or '?', 20)}",
               f"- Why: {'; '.join(s.why) or '(no cues)'}",
               f"- Architecture, their line: {inert_markdown(e.fields.get('architecture', ''), 200) or '(none)'}",

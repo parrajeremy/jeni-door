@@ -149,12 +149,35 @@ HTML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
 MD_SPECIAL = re.compile(r"([\\`*_\[\]<>|#!~$%=^{}])")
 
 
+WINDOW_FACTOR = 4      # raw chars examined per output char; removals shrink text
+MIN_WINDOW = 256
+
+
+def _bounded(text: str, limit: int) -> tuple[str, bool]:
+    """Cut fetched text to a small window BEFORE any regex sees it.
+
+    The URL and EMAIL patterns backtrack quadratically on long runs such as
+    "a.a.a…", so a single hostile 256 KB paragraph could stall a whole run.
+    The window is a few times the output limit (link and markup removal can
+    shrink text). The cut backs off to the last whitespace so no half-token,
+    e.g. the local part of an address, survives without its removable tail.
+    """
+    window = max(limit * WINDOW_FACTOR, MIN_WINDOW)
+    if len(text) <= window:
+        return text, False
+    cut = text[:window]
+    space = max(cut.rfind(" "), cut.rfind("\n"), cut.rfind("\t"))
+    return (cut[:space] if space >= window // 2 else cut), True
+
+
 def inert_markdown(text: str, limit: int) -> str:
     """Plain, single-line, length-capped text that renders as nothing but text.
 
     Links, images, emails and HTML are removed; markdown and Obsidian syntax
-    (tags, wikilinks, comments, math, highlights) is escaped.
+    (tags, wikilinks, comments, math, highlights) is escaped. Input is bounded
+    to a small window first, so cost is linear in `limit`, not in `text`.
     """
+    text, clipped = _bounded(text, limit)
     t = MD_IMAGE.sub(r"\1", text)
     t = MD_LINK.sub(r"\1", t)
     t = HTML_TAG.sub(" ", t)
@@ -163,4 +186,6 @@ def inert_markdown(text: str, limit: int) -> str:
     t = " ".join(t.split())
     if len(t) > limit:
         t = t[: limit - 1].rstrip() + "…"
+    elif clipped and t:
+        t = t.rstrip("…").rstrip() + "…"
     return MD_SPECIAL.sub(r"\\\1", t)

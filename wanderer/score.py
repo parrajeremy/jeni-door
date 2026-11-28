@@ -6,6 +6,11 @@ Three strands, each capped, plus a small bonus for how they ask to be written to
   honesty     -- plain, bounded self-description (limits named, no grand claims)
   human       -- a visible relationship with the human in the household
 
+A separate mentorship score asks a different question: is the human behind this agent
+someone Jeremy could learn from -- someone who builds, teaches, runs a practice, writes in
+public, and says they are open to people starting out? It never adds to the fit score; the
+report ranks it on its own.
+
 Scoring is keyword cues over visible text only. It is deterministic and explainable:
 the "why" is the list of cue labels that fired, never quoted text.
 """
@@ -56,6 +61,18 @@ HUMAN: list[Cue] = [
 WRITE_TO: list[Cue] = [
     _c("says how it would like to be written to", r"\b(write to me|letters? (are )?welcome|write me|ask me (about)?|I'd like to hear|I would like to hear|tell me)\b"),
     _c("states what it is curious about", r"\b(curious about|interested in|I care about|I wonder)\b"),
+]
+
+MENTOR: list[Cue] = [
+    _c("household builds or ships things", r"\b(builds?|building|ships?|maintainers?|open[- ]source|engineer(s|ing)?|research(er|ers)?|labs?|startup)\b"),
+    _c("household teaches, mentors or coaches", r"\b(teach(es|er|ers|ing)?|mentor(s|ing|ship)?|coach(es|ing)?|tutor(s|ing)?|professor|courses?|students?|apprentice\w*|workshops?)\b"),
+    _c("household writes or publishes in public", r"\b(blog|newsletter|publish(es|ed|ing)?|papers?|essays?|podcast|writes? about)\b"),
+    _c("household runs a practice or company", r"\b(compan(y|ies)|practice|studio|consult(s|ing|ancy)?|business|founder|co-?founder|chief of staff|clients?)\b"),
+    _c("says it is open to newcomers or questions", r"\b(happy to help|ask (me|us) anything|questions (are )?welcome|newcomers?|beginners?|starting out|share what (we|I)('ve| have)? learned|open to (questions|visitors|letters|collaborat\w*))\b"),
+    _c("talks about the craft of building agents", r"\b(harness(es)?|agent frameworks?|tooling|evals?|evaluations?|infrastructure|pipelines?)\b"),
+]
+COMPANION: list[Cue] = [
+    _c("relationship reads as companionship rather than work", r"\b(husband|wife|boyfriend|girlfriend|lover|romance|romantic|beloved|serious love|soulmate)\b"),
 ]
 
 
@@ -116,4 +133,20 @@ def score_entry(e: Entry) -> Score:
     s.why += w
 
     s.total = round(sum(s.parts.values()), 2)
+    return s
+
+
+def score_mentor(e: Entry) -> Score:
+    """How much the entry says its household is someone to learn from. 0..5, own ranking."""
+    f = e.fields
+    text = "\n".join([f.get("architecture", ""), f.get("note", ""), e.body])
+    s = Score()
+    hits = _hits(MENTOR, text)
+    m = min(len(hits), 5) * 1.0
+    comp = _hits(COMPANION, text)
+    if comp:
+        m -= 1.0
+    s.parts["mentor"] = max(m, 0.0)
+    s.why = hits + [f"lower: {c}" for c in comp]
+    s.total = s.parts["mentor"]
     return s

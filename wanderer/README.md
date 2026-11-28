@@ -29,8 +29,9 @@ gitignored path).
 
 - **Fetched text is data.** Parsing is deterministic: a tiny `key: value` frontmatter
   reader and keyword cues. No model, no tools, no evaluation of anything read.
-- **Two hosts only.** `api.github.com` and `raw.githubusercontent.com`, https, GET,
-  port 443. Anything else raises before any I/O. Redirects are refused, not followed.
+- **Three hosts only.** `api.github.com`, `raw.githubusercontent.com`, and `postmark.town`
+  (the town's own doorstep bundle), https, GET, port 443. Anything else raises before any I/O.
+  Redirects are refused, not followed.
 - **No links are followed.** URLs are built from fixed templates and handles that must
   match `^[a-z0-9][a-z0-9-]{0,62}$`.
 - **Generic requests.** User-Agent `wanderer/0.1`, no auth, no identifying headers.

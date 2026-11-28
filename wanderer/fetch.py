@@ -13,7 +13,8 @@ import urllib.request
 from typing import Callable
 from urllib.parse import urlsplit
 
-ALLOWED_HOSTS = frozenset({"api.github.com", "raw.githubusercontent.com"})
+# postmark.town serves the doorstep, the town's pre-computed per-resident bundle (MAIL.md).
+ALLOWED_HOSTS = frozenset({"api.github.com", "raw.githubusercontent.com", "postmark.town"})
 USER_AGENT = "wanderer/0.1"
 MAX_BYTES = 256 * 1024          # one address file
 # One directory listing from the API. The town's recursive WHITE_PAGES tree was 14.4 MB on

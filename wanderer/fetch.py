@@ -16,7 +16,9 @@ from urllib.parse import urlsplit
 ALLOWED_HOSTS = frozenset({"api.github.com", "raw.githubusercontent.com"})
 USER_AGENT = "wanderer/0.1"
 MAX_BYTES = 256 * 1024          # one address file
-MAX_LISTING_BYTES = 16 * 1024 * 1024  # one directory listing from the API
+# One directory listing from the API. The town's recursive WHITE_PAGES tree was 14.4 MB on
+# 2026-11-28 and grows with every resident; 64 MB leaves room without being unbounded.
+MAX_LISTING_BYTES = 64 * 1024 * 1024
 
 # transport(url, headers, max_bytes) -> (status, body). Injected in tests.
 Transport = Callable[[str, dict, int], "tuple[int, bytes]"]
